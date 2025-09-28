@@ -187,8 +187,9 @@ def process_variations(variations_dict,
                        batch_identities=None, 
                        generator=None):
 
+    import pdb; pdb.set_trace()
     dragan_gen = generator or DragGANGenerator(
-        model_path='./checkpoints/network_conditional_skin_tones.pkl',
+        model_path='./checkpoints/network-conditional.pkl',
         z_seed=None,
         iterations=200,
         lr=0.001, early_stop_patience=10,

@@ -5,6 +5,7 @@ import argparse
 from DragGanGenerator import DragGANGenerator
 from utils import process_variations
 from mesh_utils import process_image  # make sure this module defines your process_image() as above
+from skin_utils import mst_bin_hex
 
 # Map your class indices to race folder names
 CLASS_TO_ST = {
@@ -42,6 +43,11 @@ def main():
                         help='Target yaw angle (degrees)')
     parser.add_argument('--threshold', type=float, default=10,
                         help='Degrees treshold')
+    # add two CLI switches just after the yaw/threshold args
+    parser.add_argument('--mst_target', type=int, default=5,
+                        help='Desired Monk bin (1–10)')
+    parser.add_argument('--mst_tol', type=float, default=3,
+                        help='ΔE*ab tolerance to accept')
     parser.add_argument('--count', type=int, default=10,
                         help='Number of valid images to keep')
     parser.add_argument('--batch_size', type=int, default=1,
@@ -104,20 +110,35 @@ def main():
 
         metrics = process_image(img_path)
         print(metrics)
+
         if metrics is None:
             print(f"[DROP] no face detected in {os.path.basename(subdir)}")
             shutil.rmtree(subdir, ignore_errors=True)
         else:
-            ok = (within_threshold(metrics['roll'],  args.roll,  args.threshold) and
-                  within_threshold(metrics['pitch'], args.pitch, args.threshold) and
-                  within_threshold(metrics['yaw'],   args.yaw,   args.threshold))
+            mst_bin, mst_dE, med_hex = mst_bin_hex(img_path, return_hex=True)
+
+            ok_pose = (within_threshold(metrics['roll'],  args.roll,  args.threshold) and
+                        within_threshold(metrics['pitch'], args.pitch, args.threshold) and
+                        within_threshold(metrics['yaw'],   args.yaw,   args.threshold))
+
+            ok_mst = True
+            if args.mst_target:
+                ok_mst = (mst_bin is not None and
+                          mst_bin == args.mst_target and
+                          mst_dE <= args.mst_tol)
+            
+            ok = ok_pose and ok_mst
+
             if ok:
                 accepted += 1
                 print(f"[KEEP] {os.path.basename(subdir)} "
-                      f"roll={metrics['roll']:.1f}, pitch={metrics['pitch']:.1f}, yaw={metrics['yaw']:.1f} "
+                      f"MST={mst_bin} ΔE={mst_dE:.2f} med={med_hex}  "
+                      f"roll={metrics['roll']:.1f} pitch={metrics['pitch']:.1f} yaw={metrics['yaw']:.1f} "
                       f"({accepted}/{args.count})")
             else:
+                reason = "pose" if not ok_pose else "skin-tone"
                 print(f"[DROP] {os.path.basename(subdir)} "
+                      f"MST={mst_bin} ΔE={mst_dE:.2f}"
                       f"roll={metrics['roll']:.1f}, pitch={metrics['pitch']:.1f}, yaw={metrics['yaw']:.1f}")
                 shutil.rmtree(subdir, ignore_errors=True)
 
@@ -127,3 +148,7 @@ def main():
 
 if __name__ == '__main__':
     main()
+
+
+# python generation_filtered.py --class_index 3 --count 10 --mst_target 4 --mst_tol 2.5
+
